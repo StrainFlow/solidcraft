@@ -1632,6 +1632,30 @@ fn inspect_gives_the_bodies_each_feature_made_changed_and_removed() {
     assert_eq!(bodies(&mut s, "Round")[1], json!(["A", "B"]));
 }
 
+/// The lists say the same on a reopened design whose file left out one feature's state (#33876):
+/// the round is built again, and the box after it keeps its saved state, which holds its own copy
+/// of `A`. That copy is another record of the same `A`, so the box still changed nothing, and the
+/// round, built again, still changed `A`.
+#[test]
+fn inspect_gives_the_same_bodies_once_an_earlier_feature_is_built_again_on_opening() {
+    let mut s = Session::default();
+    run(&mut s, "solid.box", json!({"body_name": "A", "corner": [0, 0, 0], "length": 20, "width": 20, "height": 20, "name": "BoxA"}));
+    run(&mut s, "solid.fillet", json!({"edges": [[10, 0, 20]], "radius": 1, "name": "Lone"}));
+    run(&mut s, "solid.box", json!({"body_name": "B", "corner": [100, 0, 0], "length": 20, "width": 20, "height": 20, "name": "BoxB"}));
+    let bodies = |s: &mut Session, f: &str| {
+        let r = run(s, "timeline.inspect", json!({"feature": f}));
+        [&r["created_bodies"], &r["changed_bodies"], &r["removed_bodies"]].map(Clone::clone)
+    };
+    let fresh: Vec<_> = ["BoxA", "Lone", "BoxB"].map(|f| bodies(&mut s, f)).into();
+    assert_eq!(fresh[2], [json!(["B"]), json!([]), json!([])]);
+    let mut saved = s.model.saved(&s.doc).unwrap();
+    saved.records["features"][1].as_object_mut().unwrap().remove("state");
+    let mut reopened = Session::opened(solidcraft_doc::Document::from_json(&s.doc.to_json()).unwrap(), Some(&saved));
+    assert_eq!(reopened.model.last_recomputed, 1, "only the round is built again");
+    let again: Vec<_> = ["BoxA", "Lone", "BoxB"].map(|f| bodies(&mut reopened, f)).into();
+    assert_eq!(again, fresh);
+}
+
 /// `timeline.edit` changes a feature's definition. Its name, its suppression and the component
 /// that holds it are changed by `timeline.rename`, `timeline.suppress` and
 /// `component.move_features`, which check what they change; a change to one given in `set` is

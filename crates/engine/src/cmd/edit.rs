@@ -1999,10 +1999,11 @@ fn inspect_feature(s: &mut Session, p: &Value) -> Result<Value> {
     let rolled_back = s.doc.features.iter().position(|x| x.id == id).is_some_and(|i| i >= marker);
     let r = s.model.result(id);
     // What the feature did to the bodies, from the model just before it and just after it. A
-    // feature that built nothing (rolled back, suppressed, failed) gives none.
+    // feature that built nothing (rolled back, suppressed, failed) gives none. The bodies are
+    // compared by content: on a reopened design the two states can come from different builds.
     let changes = r
         .filter(|r| !rolled_back && !f.suppressed && !r.skipped && r.error.is_none())
-        .map(|r| Session::body_changes(id, &s.model.state_before(id), &r.state, false));
+        .map(|r| Session::body_changes_read(id, &s.model.state_before(id), &r.state));
     let (created_bodies, changed_bodies, removed_bodies) = match changes {
         Some(c) => (Some(c.created), Some(c.changed), Some(c.removed)),
         None => (None, None, None),

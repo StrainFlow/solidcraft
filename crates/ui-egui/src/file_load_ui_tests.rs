@@ -2479,7 +2479,7 @@ fn removing_an_importer_forgets_every_entry_and_preferences_cancel_cannot_restor
 }
 
 /// A saved family whose active Short row is different from the Long row offered for insertion.
-fn insert_design_configuration_source(path: &std::path::Path) -> (Session, u64) {
+fn insert_design_configuration_source(path: &std::path::Path) -> (Session, solidcraft_engine::doc::ids::ObjectId) {
     let mut source = Session::default();
     for (command, params) in [
         ("parameters.add", json!({"name": "L", "expression": "25 mm"})),
@@ -2673,7 +2673,7 @@ fn insert_design_configuration_picker_refuses_a_row_replaced_after_it_was_offere
     // SolidCraft never gives a row id twice (#28014): the counter set back, as in a file another
     // program wrote, gives the replacement the offered row's id.
     let mut design = (*source.doc).clone();
-    design.next_id = row;
+    design.next_id = row.number().unwrap();
     source = Session::new(design);
     source.execute("config.row", &json!({"name": "Replacement", "values": {"L": "35 mm"}})).unwrap();
     assert_eq!(source.doc.configs.rows.iter().find(|choice| choice.name == "Replacement").unwrap().id, row);

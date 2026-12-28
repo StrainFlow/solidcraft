@@ -15,6 +15,7 @@ use cad_values::Vec3;
 use serde_json::{Value, json};
 use solidcraft_engine::Session;
 use solidcraft_engine::doc::config::RowKey;
+use solidcraft_engine::doc::ids::ObjectId;
 use solidcraft_engine::doc::{Document, Mat, apply_point, mat_inverse, mat_mul};
 use solidcraft_engine::geom::{Aabb3, MeshGeom};
 use solidcraft_engine::io::design_lock::FileStamp;
@@ -37,7 +38,7 @@ pub struct ContextMesh {
 /// The configuration row to restore when leaving an edit in place that switched rows on entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RestoreConfiguration {
-    pub id: u64,
+    pub id: ObjectId,
     pub identity: Option<u64>,
     pub name: String,
 }
@@ -46,7 +47,7 @@ pub struct RestoreConfiguration {
 #[derive(Clone)]
 pub struct LinkConfiguration {
     /// The link's target configuration row id and creation identity.
-    pub row_id: u64,
+    pub row_id: ObjectId,
     pub row_identity: Option<u64>,
     /// The target row's name once resolved in the source design (fallback for the banner).
     pub row_name: Option<String>,
@@ -419,14 +420,14 @@ fn host_save_busy(app: &SolveApp, session: &Session, path: &str) -> bool {
     crate::save_job::host_pending(app, session.uid) || crate::save_job::host_path_pending(app, path)
 }
 
-fn on_matching_row(doc: &Document, row_id: u64) -> bool {
+fn on_matching_row(doc: &Document, row_id: ObjectId) -> bool {
     doc.configs.active_row().is_some_and(|r| r.id == row_id) && doc.configuration_matches()
 }
 
 fn validate_target_row<'a>(
     doc: &'a Document,
     part: &str,
-    row_id: u64,
+    row_id: ObjectId,
     row_identity: Option<u64>,
     lang: solidcraft_ui_text::Locale,
 ) -> Result<&'a solidcraft_engine::doc::config::ConfigRow, String> {
@@ -439,12 +440,12 @@ fn validate_target_row<'a>(
     Ok(row)
 }
 
-fn restore_target(doc: &Document, restore: &RestoreConfiguration) -> Option<(u64, String)> {
+fn restore_target(doc: &Document, restore: &RestoreConfiguration) -> Option<(ObjectId, String)> {
     let row = doc.configs.row(RowKey::Id(restore.id))?;
     (doc.configs.row_identity(restore.id) == restore.identity).then(|| (restore.id, row.name.clone()))
 }
 
-fn activate_row_silently(session: &mut Session, row_id: u64) -> Result<(), String> {
+fn activate_row_silently(session: &mut Session, row_id: ObjectId) -> Result<(), String> {
     let undo = std::mem::take(&mut session.undo);
     let redo = std::mem::take(&mut session.redo);
     let result = session.execute("config.activate", &json!({"row": row_id}));

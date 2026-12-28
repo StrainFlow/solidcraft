@@ -171,7 +171,7 @@ pub enum Exploded {
 pub enum ViewConfiguration {
     #[default]
     Active,
-    Row(u64),
+    Row(#[serde(deserialize_with = "crate::config::read_numbered_row_id")] crate::ids::ObjectId),
 }
 
 /// Most joints a view's position sets.

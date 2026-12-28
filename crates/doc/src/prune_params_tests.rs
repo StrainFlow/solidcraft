@@ -162,7 +162,7 @@ fn every_source() -> Document {
         effect: RuleEffect::DriveParameter { parameter: "rule_driven".into(), expression: "rule_expr * 2".into() },
     });
     doc.configs.columns = vec![Column::Param("cfg_column".into())];
-    let row = doc.allocate_id().unwrap();
+    let row = doc.new_object_id().unwrap();
     doc.configs.rows.push(std::sync::Arc::new(ConfigRow { id: row, name: "Default".into(), cells: vec!["cfg_cell * 3".into()] }));
     let kind = crate::FeatureKind::Box {
         corner: ["0".into(), "0".into(), "0".into()],

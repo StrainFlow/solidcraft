@@ -50,9 +50,10 @@ pub enum Column {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ConfigRow {
-    /// Fixed for the row's life, from the design's id counter ([`Document::allocate_id`]): a rename
+    /// Fixed for the row's life, from the design's id source ([`Document::new_object_id`]): a rename
     /// keeps it. Undo can rewind the counter; external links also check [`ConfigTable::row_identity`].
-    pub id: u64,
+    #[serde(deserialize_with = "read_numbered_row_id")]
+    pub id: ObjectId,
     pub name: String,
     /// One cell per column: expression, suppression, material name or appearance look.
     pub cells: Vec<String>,
@@ -67,8 +68,8 @@ pub struct ConfigTable {
     /// row is made with. A row made again on the same id under the same name, after undo or by
     /// building the design again, gets the same identity; under another name it gets another.
     /// Legacy rows have no entry and keep that absence.
-    #[serde(default, skip_serializing_if = "identities_empty")]
-    pub row_identities: std::sync::Arc<BTreeMap<u64, u64>>,
+    #[serde(default, skip_serializing_if = "identities_empty", serialize_with = "write_row_identities", deserialize_with = "read_row_identities")]
+    pub row_identities: std::sync::Arc<BTreeMap<ObjectId, u64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active: Option<String>,
     /// Applied state, independent of edits to the row until the next activation.
@@ -84,7 +85,7 @@ pub struct ConfigTable {
 /// the folder holds).
 #[derive(Clone, Debug, Default)]
 pub struct HeldFeatureConfiguration {
-    columns: Vec<(usize, u64, BTreeMap<u64, String>)>,
+    columns: Vec<(usize, u64, BTreeMap<ObjectId, String>)>,
     rules: Vec<ConfigRule>,
     /// (folder id, feature id) for each feature a timeline folder holds.
     folders: Vec<(ObjectId, u64)>,
@@ -96,10 +97,16 @@ pub struct HeldFeatureConfiguration {
 /// The seed of a new row's creation identity: FNV-1a over the row's id and the name it is made
 /// with. The same design built again by the same steps gives its rows the same identities, so a
 /// link to one of them still finds it (#24267), while a row made under another name on a reused
-/// numeric id gets another identity.
-fn row_identity_seed(id: u64, name: &str) -> u64 {
+/// numeric id gets another identity. A numbered id hashes its 8 bytes, as when row ids were
+/// numbers, so a row made again by the same steps keeps the identity it had then; any other id
+/// hashes its 16.
+fn row_identity_seed(id: ObjectId, name: &str) -> u64 {
+    let bytes = match id.number() {
+        Some(number) => number.to_le_bytes().to_vec(),
+        None => id.bits().to_le_bytes().to_vec(),
+    };
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in id.to_le_bytes().into_iter().chain(name.bytes()) {
+    for byte in bytes.into_iter().chain(name.bytes()) {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
@@ -120,7 +127,7 @@ pub fn suppression_cell(value: &str) -> Result<bool> {
 /// A row of the table, by its id or by its name.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RowKey<'a> {
-    Id(u64),
+    Id(ObjectId),
     Name(&'a str),
 }
 
@@ -128,7 +135,7 @@ impl<'a> RowKey<'a> {
     /// A row as a command or a file names it: a whole number is its id, text its name, so a row
     /// named `"17"` is not row 17. Anything else names no row.
     pub fn read(v: &'a serde_json::Value) -> Option<Self> {
-        v.as_u64().map(RowKey::Id).or_else(|| v.as_str().map(RowKey::Name))
+        v.as_u64().map(|id| RowKey::Id(ObjectId::numbered(id))).or_else(|| v.as_str().map(RowKey::Name))
     }
 }
 
@@ -138,8 +145,8 @@ impl<'a> From<&'a str> for RowKey<'a> {
     }
 }
 
-impl From<u64> for RowKey<'_> {
-    fn from(id: u64) -> Self {
+impl From<ObjectId> for RowKey<'_> {
+    fn from(id: ObjectId) -> Self {
         RowKey::Id(id)
     }
 }
@@ -153,8 +160,32 @@ impl std::fmt::Display for RowKey<'_> {
     }
 }
 
-fn identities_empty(map: &std::sync::Arc<BTreeMap<u64, u64>>) -> bool {
+fn identities_empty(map: &std::sync::Arc<BTreeMap<ObjectId, u64>>) -> bool {
     map.is_empty()
+}
+
+// A row's id loads only as a whole number, as before rows held an ObjectId: no version writes a
+// text id yet. This refusal stays until the stage that gives rows random ids (#1017).
+pub(crate) fn read_numbered_row_id<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<ObjectId, D::Error> {
+    u64::deserialize(d).map(ObjectId::numbered)
+}
+
+/// A saved reference to a row of another design or of this one (`DesignLink::configuration`,
+/// `RouteSource::configuration`, a drawing view's row) loads only as a whole number, as row ids do.
+pub(crate) fn read_numbered_row_ref<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<ObjectId>, D::Error> {
+    Option::<u64>::deserialize(d).map(|row| row.map(ObjectId::numbered))
+}
+
+/// The row identities keyed by row id, as [`crate::ids::map_keys`] writes them: a numbered id's
+/// key is its number as text, as before.
+fn write_row_identities<S: serde::Serializer>(map: &std::sync::Arc<BTreeMap<ObjectId, u64>>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    crate::ids::map_keys::serialize(&**map, s)
+}
+
+/// The row identities' keys load only as whole numbers, as row ids do.
+fn read_row_identities<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<std::sync::Arc<BTreeMap<ObjectId, u64>>, D::Error> {
+    let map = BTreeMap::<u64, u64>::deserialize(d)?;
+    Ok(std::sync::Arc::new(map.into_iter().map(|(id, identity)| (ObjectId::numbered(id), identity)).collect()))
 }
 
 impl ConfigTable {
@@ -174,7 +205,7 @@ impl ConfigTable {
     }
 
     /// A row's persistent creation identity, absent for a legacy row.
-    pub fn row_identity(&self, id: u64) -> Option<u64> {
+    pub fn row_identity(&self, id: ObjectId) -> Option<u64> {
         self.row_identities.get(&id).copied()
     }
 
@@ -490,12 +521,12 @@ impl Document {
     }
 
     /// Add a row to the configuration table, with an id of its own; at most [`MAX_ROWS`] rows.
-    pub fn add_configuration_row(&mut self, name: String, cells: Vec<String>) -> Result<u64> {
+    pub fn add_configuration_row(&mut self, name: String, cells: Vec<String>) -> Result<ObjectId> {
         if self.configs.rows.len() >= MAX_ROWS {
             return Err(DocError::Invalid("too many rows".into()));
         }
         let in_use: BTreeSet<_> = self.configs.row_identities.values().copied().collect();
-        let id = self.allocate_id()?;
+        let id = self.new_object_id()?;
         let identity = crate::ids::IdSource::seeded(row_identity_seed(id, &name)).next(&in_use)?;
         self.configs.rows.push(std::sync::Arc::new(ConfigRow { id, name, cells }));
         std::sync::Arc::make_mut(&mut self.configs.row_identities).insert(id, identity);
@@ -966,11 +997,11 @@ mod tests {
         d.set_param("a", "1 mm", None, None).unwrap();
         d.set_param("b", "a", None, None).unwrap();
         d.configs.columns = vec![Column::Param("a".into()), Column::Param("b".into())];
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: 1, name: "Reordered".into(), cells: vec!["b".into(), "2 mm".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(1), name: "Reordered".into(), cells: vec!["b".into(), "2 mm".into()] }));
         d.apply_configuration("Reordered").unwrap();
         assert!(d.configuration_matches());
         assert_eq!(d.param_values().0["a"].v, 2.0);
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: 2, name: "Cycle".into(), cells: vec!["b".into(), "a".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(2), name: "Cycle".into(), cells: vec!["b".into(), "a".into()] }));
         let before = d.clone();
         assert!(d.apply_configuration("Cycle").is_err());
         assert_eq!(d, before);
@@ -998,10 +1029,10 @@ mod tests {
         d.set_param("width", "10 mm", None, None).unwrap();
         d.params[0].expr = "1/".into();
         d.configs.columns = vec![Column::Param("width".into())];
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: 3, name: "Default".into(), cells: vec!["1/".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(3), name: "Default".into(), cells: vec!["1/".into()] }));
         d.apply_configuration("Default").unwrap();
         assert!(d.configuration_matches());
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: 4, name: "Different error".into(), cells: vec!["missing + 1".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(4), name: "Different error".into(), cells: vec!["missing + 1".into()] }));
         let before = d.clone();
         assert!(d.apply_configuration("Different error").is_err());
         assert_eq!(d, before);
@@ -1014,7 +1045,7 @@ mod tests {
         let mut d = Document::new("A");
         d.set_param("w", "10 mm", None, None).unwrap();
         d.configs.columns.push(Column::Param("w".into()));
-        let (small, large) = (d.allocate_id().unwrap(), d.allocate_id().unwrap());
+        let (small, large) = (d.new_object_id().unwrap(), d.new_object_id().unwrap());
         d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: small, name: "Small".into(), cells: vec!["10 mm".into()] }));
         d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: large, name: "Large".into(), cells: vec!["40 mm".into()] }));
         assert_eq!(d.configs.row(RowKey::Id(large)).map(|r| r.name.as_str()), Some("Large"));
@@ -1024,7 +1055,7 @@ mod tests {
         assert!(d.configuration_matches());
         d.configs.rows.retain(|r| r.id != large);
         assert!(d.configs.active_row().is_none() && !d.configuration_matches());
-        assert!(d.allocate_id().unwrap() > large, "a deleted row's id is never given again");
+        assert!(d.new_object_id().unwrap() > large, "a deleted row's id is never given again");
         let gone = d.apply_configuration(large).unwrap_err().to_string();
         assert!(gone.contains(&format!("configuration `{large}`")), "{gone}");
     }
@@ -1037,7 +1068,7 @@ mod tests {
             let mut d = Document::new("Family");
             d.set_param("L", "25 mm", None, None).unwrap();
             d.configs.columns.push(Column::Param("L".into()));
-            let ids: Vec<u64> = names.iter().map(|n| d.add_configuration_row((*n).into(), vec!["30 mm".into()]).unwrap()).collect();
+            let ids: Vec<ObjectId> = names.iter().map(|n| d.add_configuration_row((*n).into(), vec!["30 mm".into()]).unwrap()).collect();
             (ids.clone(), ids.iter().map(|id| d.configs.row_identity(*id).unwrap()).collect::<Vec<_>>())
         };
         let (ids, first) = build(&["Short", "Long"]);
@@ -1050,6 +1081,26 @@ mod tests {
         assert_eq!(other_ids, ids);
         assert_eq!(other[0], first[0]);
         assert_ne!(other[1], first[1], "another name on the same numeric id is another row");
+    }
+
+    /// A numbered row id seeds its identity from the same 8 bytes as when row ids were numbers,
+    /// so a row a script makes again on that id keeps its identity (#24267). Any other id seeds
+    /// from all 16 bytes, so it never takes a numbered id's seed.
+    #[test]
+    fn a_numbered_row_id_seeds_the_identity_it_seeded_as_a_number() {
+        // FNV-1a over the number's 8 bytes and the name, as the seed was worked out before.
+        let as_number = |id: u64, name: &str| {
+            id.to_le_bytes().into_iter().chain(name.bytes()).fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+            })
+        };
+        let seed = row_identity_seed(ObjectId::numbered(7), "Long");
+        eprintln!("seed of row 7 named Long: {seed:#018x}");
+        assert_eq!(seed, as_number(7, "Long"));
+        assert_eq!(row_identity_seed(ObjectId::numbered(u64::MAX), ""), as_number(u64::MAX, ""));
+        let random = ObjectId::from_random_bits(7);
+        assert_ne!(row_identity_seed(random, "Long"), seed);
+        assert_eq!(row_identity_seed(random, "Long"), row_identity_seed(random, "Long"));
     }
 
     #[test]
@@ -1079,14 +1130,14 @@ mod tests {
         let mut d = Document::new("A");
         d.set_param("w", "10 mm", None, None).unwrap();
         d.configs.columns.push(Column::Param("w".into()));
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: 5, name: "Small".into(), cells: vec!["10 mm".into()] }));
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: 6, name: "Large".into(), cells: vec!["40 mm".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(5), name: "Small".into(), cells: vec!["10 mm".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(6), name: "Large".into(), cells: vec!["40 mm".into()] }));
         d.apply_configuration("Large").unwrap();
         assert_eq!(d.config_current(&Column::Param("w".into())).as_deref(), Some("40 mm"));
         assert!(d.configuration_matches());
         d.set_param("w", "12 mm", None, None).unwrap();
         assert!(!d.configuration_matches());
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: 7, name: "Bad".into(), cells: vec!["1/".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(7), name: "Bad".into(), cells: vec!["1/".into()] }));
         let before = d.clone();
         assert!(d.apply_configuration("Bad").is_err());
         assert_eq!(d, before, "all or nothing");
@@ -1098,7 +1149,7 @@ mod tests {
         d.set_param("width", "10 mm", None, None).unwrap();
         d.configs.columns = vec![Column::Param("width".into()), Column::Material("Body".into()), Column::Appearance("Body".into())];
         d.configs.rows.push(std::sync::Arc::new(ConfigRow {
-            id: 8,
+            id: ObjectId::numbered(8),
             name: "Broken".into(),
             cells: vec!["20 mm".into(), "Steel".into(), r#"{"name":"Invalid","color":[1,2,3],"opacity":2}"#.into()],
         }));
@@ -1150,8 +1201,8 @@ mod tests {
 
         d.configs.columns = vec![Column::SuppressJoint(10), Column::SuppressJoint(11)];
         d.configs.rows = vec![
-            std::sync::Arc::new(ConfigRow { id: 1, name: "Fixed".into(), cells: vec!["false".into(), "false".into()] }),
-            std::sync::Arc::new(ConfigRow { id: 2, name: "Free".into(), cells: vec!["true".into(), "false".into()] }),
+            std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(1), name: "Fixed".into(), cells: vec!["false".into(), "false".into()] }),
+            std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(2), name: "Free".into(), cells: vec!["true".into(), "false".into()] }),
         ];
         d.apply_configuration("Free").unwrap();
         assert!(d.joint(10).unwrap().suppressed);
@@ -1206,7 +1257,7 @@ mod tests {
 
         d.configs.columns = vec![Column::SuppressOccurrence(first), Column::SuppressOccurrence(second)];
         let row =
-            |id: u64, name: &str, cells: [&str; 2]| std::sync::Arc::new(ConfigRow { id, name: name.into(), cells: cells.map(String::from).to_vec() });
+            |id: u64, name: &str, cells: [&str; 2]| std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(id), name: name.into(), cells: cells.map(String::from).to_vec() });
         d.configs.rows = vec![row(1, "Both", ["false", "false"]), row(2, "Second only", ["true", "false"]), row(3, "None", ["true", "true"])];
         d.apply_configuration("Second only").unwrap();
         assert!(d.configuration_matches());
@@ -1347,14 +1398,14 @@ mod tests {
 
         // [Suppress(F), SuppressFolder(G)] with [false, true]: folder wins cleanly and configuration_matches stays true.
         d.configs.columns = vec![Column::Suppress(f_inner), Column::SuppressFolder(g_dup1)];
-        d.configs.rows = vec![std::sync::Arc::new(ConfigRow { id: 1, name: "FolderWins".into(), cells: vec!["false".into(), "true".into()] })];
+        d.configs.rows = vec![std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(1), name: "FolderWins".into(), cells: vec!["false".into(), "true".into()] })];
         d.apply_configuration("FolderWins").unwrap();
         assert!(d.feature(f_inner).unwrap().suppressed);
         assert!(d.configuration_matches());
 
         // [SuppressFolder(G), Suppress(F)] with [true, false]: feature wins cleanly and configuration_matches stays true.
         d.configs.columns = vec![Column::SuppressFolder(g_dup1), Column::Suppress(f_inner)];
-        d.configs.rows = vec![std::sync::Arc::new(ConfigRow { id: 2, name: "FeatureWins".into(), cells: vec!["true".into(), "false".into()] })];
+        d.configs.rows = vec![std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(2), name: "FeatureWins".into(), cells: vec!["true".into(), "false".into()] })];
         d.apply_configuration("FeatureWins").unwrap();
         assert!(!d.feature(f_inner).unwrap().suppressed);
         assert!(d.configuration_matches());

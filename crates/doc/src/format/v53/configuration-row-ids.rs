@@ -107,7 +107,7 @@ mod tests {
         let mut d = crate::Document::new("Plate");
         d.set_param("L", "25 mm", None, None).unwrap();
         d.configs.columns = vec![crate::config::Column::Param("L".into())];
-        let ids = [d.allocate_id().unwrap(), d.allocate_id().unwrap()];
+        let ids = [d.new_object_id().unwrap(), d.new_object_id().unwrap()];
         d.configs.rows = vec![
             std::sync::Arc::new(crate::config::ConfigRow { id: ids[0], name: "Short".into(), cells: vec!["25 mm".into()] }),
             std::sync::Arc::new(crate::config::ConfigRow { id: ids[1], name: "Long".into(), cells: vec!["30 mm".into()] }),
@@ -119,8 +119,8 @@ mod tests {
             row.as_object_mut().unwrap().remove("id");
         }
         let opened = crate::format::read(&old.to_string()).unwrap();
-        let given: Vec<u64> = opened.configs.rows.iter().map(|row| row.id).collect();
-        assert!(given[0] != given[1] && given.iter().all(|id| *id > 0), "{given:?}");
+        let given: Vec<u64> = opened.configs.rows.iter().filter_map(|row| row.id.number()).collect();
+        assert!(given.len() == 2 && given[0] != given[1] && given.iter().all(|id| *id > 0), "{given:?}");
         assert!(opened.next_id > given[0].max(given[1]));
         assert_eq!(opened.configs.active_row().map(|row| row.name.as_str()), Some("Long"));
         assert!(opened.configuration_matches());
@@ -138,7 +138,7 @@ mod tests {
         d.set_param("L", "25 mm", None, None).unwrap();
         d.configs.columns = vec![crate::config::Column::Param("L".into())];
         d.configs.rows =
-            vec![std::sync::Arc::new(crate::config::ConfigRow { id: d.allocate_id().unwrap(), name: "Long".into(), cells: vec!["30 mm".into()] })];
+            vec![std::sync::Arc::new(crate::config::ConfigRow { id: d.new_object_id().unwrap(), name: "Long".into(), cells: vec!["30 mm".into()] })];
         d.configs.active = Some("Long".into());
         let mut newer: Value = serde_json::from_str(&d.to_json()).unwrap();
         newer["format"] = Value::from(crate::format::format_string(crate::format::FORMAT + 1));

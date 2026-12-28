@@ -8303,8 +8303,8 @@ pub struct DesignLink {
     pub feature: u64,
     /// The source configuration row's stable id. Without one, the link follows the source's
     /// saved state. A renamed row keeps its id; a deleted row must not select another row.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub configuration: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::config::read_numbered_row_ref")]
+    pub configuration: Option<ObjectId>,
     /// The selected row's creation identity, so undo and replacement cannot reuse its numeric id.
     /// Legacy rows without a creation identity keep `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9453,7 +9453,7 @@ impl Document {
             .chain(a.exploded.iter().map(|v| v.id))
             .chain(a.rigid_groups.iter().map(|g| g.id))
             .chain(self.cable_routes.iter().map(|r| r.id))
-            .chain(self.configs.rows.iter().map(|r| r.id))
+            .chain(self.configs.rows.iter().filter_map(|r| r.id.number()))
             .chain(self.saved_sections.iter().map(|s| s.id))
             .max()
             .unwrap_or(0);
@@ -9488,7 +9488,7 @@ impl Document {
             .chain(a.exploded.iter().map(|v| v.id))
             .chain(a.rigid_groups.iter().map(|g| g.id))
             .chain(self.cable_routes.iter().map(|r| r.id))
-            .chain(self.configs.rows.iter().map(|r| r.id))
+            .chain(self.configs.rows.iter().filter_map(|r| r.id.number()))
             .chain(self.saved_sections.iter().map(|s| s.id))
     }
 

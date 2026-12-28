@@ -1746,7 +1746,7 @@ fn settle_links(d: &mut Document) {
     d.assembly.poses.truncate(crate::MAX_PLACEMENTS);
 }
 
-fn all_unique(ids: impl Iterator<Item = u64>) -> bool {
+fn all_unique<Id: Ord>(ids: impl Iterator<Item = Id>) -> bool {
     let mut seen = std::collections::BTreeSet::new();
     ids.into_iter().all(|id| seen.insert(id))
 }
@@ -2605,7 +2605,7 @@ mod tests {
         doc.rename_param(&dimension, "qqml").unwrap();
         doc.set_favorite("qqg", true).unwrap();
         doc.configs.columns = vec![Column::Param("qqlb".into())];
-        let row = doc.allocate_id().unwrap();
+        let row = doc.new_object_id().unwrap();
         doc.configs.rows.push(std::sync::Arc::new(ConfigRow { id: row, name: "Default".into(), cells: vec!["qqg * 3 mm".into()] }));
         doc.configs.rules.push(ConfigRule {
             id: "r".into(),
@@ -3411,7 +3411,7 @@ mod tests {
             )
             .unwrap();
         d.configs.columns = vec![Column::Param("width".into()), Column::Suppress(feature)];
-        let ids = [d.allocate_id().unwrap(), d.allocate_id().unwrap()];
+        let ids = [d.new_object_id().unwrap(), d.new_object_id().unwrap()];
         d.configs.rows = vec![
             std::sync::Arc::new(ConfigRow { id: ids[0], name: "Default".into(), cells: vec!["10 mm".into(), "false".into()] }),
             std::sync::Arc::new(ConfigRow { id: ids[1], name: "Alternate".into(), cells: vec!["width / 2 + 5 mm".into(), "yes".into()] }),
@@ -3438,7 +3438,7 @@ mod tests {
         let mut d = Document::new("configured styles");
         d.configs.columns = vec![Column::Material("Body".into()), Column::Appearance("Body".into())];
         d.configs.rows = vec![std::sync::Arc::new(ConfigRow {
-            id: d.allocate_id().unwrap(),
+            id: d.new_object_id().unwrap(),
             name: "Blue steel".into(),
             cells: vec!["Steel".into(), r#"{"name":"Custom blue","color":[40,90,186],"opacity":0.4}"#.into()],
         })];
@@ -3492,8 +3492,8 @@ mod tests {
         });
         d.configs.columns = vec![Column::SuppressJoint(joint_id)];
         d.configs.rows = vec![
-            std::sync::Arc::new(ConfigRow { id: d.allocate_id().unwrap(), name: "Fixed".into(), cells: vec!["false".into()] }),
-            std::sync::Arc::new(ConfigRow { id: d.allocate_id().unwrap(), name: "Free".into(), cells: vec!["true".into()] }),
+            std::sync::Arc::new(ConfigRow { id: d.new_object_id().unwrap(), name: "Fixed".into(), cells: vec!["false".into()] }),
+            std::sync::Arc::new(ConfigRow { id: d.new_object_id().unwrap(), name: "Free".into(), cells: vec!["true".into()] }),
         ];
         d.apply_configuration("Free").unwrap();
         let opened = read(&d.to_json()).unwrap();
@@ -3513,8 +3513,8 @@ mod tests {
         let spare = d.add_occurrence(part, 0, crate::IDENTITY).unwrap();
         d.configs.columns = vec![Column::SuppressOccurrence(spare)];
         d.configs.rows = vec![
-            std::sync::Arc::new(ConfigRow { id: d.allocate_id().unwrap(), name: "With the spare".into(), cells: vec!["false".into()] }),
-            std::sync::Arc::new(ConfigRow { id: d.allocate_id().unwrap(), name: "Without".into(), cells: vec!["true".into()] }),
+            std::sync::Arc::new(ConfigRow { id: d.new_object_id().unwrap(), name: "With the spare".into(), cells: vec!["false".into()] }),
+            std::sync::Arc::new(ConfigRow { id: d.new_object_id().unwrap(), name: "Without".into(), cells: vec!["true".into()] }),
         ];
         let saved: serde_json::Value = serde_json::from_str(&d.to_json()).unwrap();
         assert_eq!(saved["configs"]["columns"], serde_json::json!([{"suppress_occurrence": spare}]));
@@ -3555,8 +3555,8 @@ mod tests {
         let expected = (&serde_json::json!(number), &serde_json::json!({"suppress_folder": number}));
         assert_eq!((&saved["timeline_groups"][0]["id"], &saved["configs"]["columns"][0]), expected);
         d.configs.rows = vec![
-            std::sync::Arc::new(ConfigRow { id: d.allocate_id().unwrap(), name: "On".into(), cells: vec!["false".into()] }),
-            std::sync::Arc::new(ConfigRow { id: d.allocate_id().unwrap(), name: "Off".into(), cells: vec!["true".into()] }),
+            std::sync::Arc::new(ConfigRow { id: d.new_object_id().unwrap(), name: "On".into(), cells: vec!["false".into()] }),
+            std::sync::Arc::new(ConfigRow { id: d.new_object_id().unwrap(), name: "Off".into(), cells: vec!["true".into()] }),
         ];
         d.apply_configuration("Off").unwrap();
         let opened = read(&d.to_json()).unwrap();
@@ -4432,7 +4432,7 @@ mod tests {
             ("contact_sets", json!({"id": 100, "name": "Contact", "occurrences": []})),
             ("studies", json!({"id": 100, "name": "Study", "steps": 10, "keys": []})),
             ("exploded", json!({"id": 100, "name": "View", "moves": []})),
-            ("configs", json!({"columns": [], "rows": [{"id": 100, "name": "Row", "cells": []}]})),
+            ("configs", json!({"columns": [], "rows": [{"id": 100, "name": "Row", "cells": []}], "row_identities": {"100": 5}})),
         ];
         for (field, item) in cases {
             let json = edited(&Document::new("Legacy IDs"), |v| {
@@ -4455,6 +4455,19 @@ mod tests {
                 let text = json.replace("\"id\":100", "\"id\":\"00000000000000000000000034\"");
                 assert_ne!(text, json, "{field}: the id is in the file");
                 assert!(read(&text).is_err(), "{field}: a text id is refused");
+            }
+            if field == "configs" {
+                // A configuration row's id and its identity's key save as they loaded (#1017),
+                // and neither loads as text.
+                let saved: Value = serde_json::from_str(&back.to_json()).unwrap();
+                assert_eq!(saved["configs"]["rows"][0]["id"], json!(100));
+                assert_eq!(saved["configs"]["row_identities"], json!({"100": 5}));
+                let text = json.replace("\"id\":100", "\"id\":\"00000000000000000000000034\"");
+                assert_ne!(text, json, "the row id is in the file");
+                assert!(read(&text).is_err(), "a text row id is refused");
+                let text = json.replace("\"100\":5", "\"00000000000000000000000034\":5");
+                assert_ne!(text, json, "the identity's key is in the file");
+                assert!(read(&text).is_err(), "a text identity key is refused");
             }
             back.browser_groups.clear();
             back.timeline_groups.clear();

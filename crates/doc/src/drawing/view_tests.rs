@@ -452,14 +452,15 @@ fn overlays_keep_their_limits_on_reading() {
 fn a_configuration_follows_its_parent_and_saves_by_its_row_id() {
     let (mut d, _, [front, right, top]) = three();
     let resolved = |d: &Drawing, id: u64| d.resolve_view(id).unwrap().configuration;
+    let row = ViewConfiguration::Row(crate::ids::ObjectId::numbered(17));
     assert_eq!(resolved(&d, top), Setting { value: ViewConfiguration::Active, set_by: SetBy::Default });
-    view_mut(&mut d, front).settings.configuration = Some(ViewConfiguration::Row(17));
+    view_mut(&mut d, front).settings.configuration = Some(row);
     d.validate().unwrap();
-    assert_eq!(resolved(&d, right), Setting { value: ViewConfiguration::Row(17), set_by: SetBy::Parent(front) });
-    assert_eq!(resolved(&d, top), Setting { value: ViewConfiguration::Row(17), set_by: SetBy::Parent(front) });
+    assert_eq!(resolved(&d, right), Setting { value: row, set_by: SetBy::Parent(front) });
+    assert_eq!(resolved(&d, top), Setting { value: row, set_by: SetBy::Parent(front) });
     view_mut(&mut d, right).settings.configuration = Some(ViewConfiguration::Active);
     assert_eq!(resolved(&d, top), Setting { value: ViewConfiguration::Active, set_by: SetBy::Parent(right) });
-    assert_eq!(resolved(&d, front), Setting { value: ViewConfiguration::Row(17), set_by: SetBy::This });
+    assert_eq!(resolved(&d, front), Setting { value: row, set_by: SetBy::This });
     let v = file(&d);
     let saved = |id: u64| v["views"].as_array().unwrap().iter().find(|view| view["id"] == json!(ids::encode(id))).cloned().unwrap();
     assert_eq!(saved(front)["settings"], json!({"scale": "1:2", "configuration": {"row": 17}}));
@@ -492,6 +493,8 @@ fn a_configuration_reads_as_active_or_a_row_id() {
         (json!({"row": -1}), "invalid value"),
         (json!({"row": 1.5}), "invalid type"),
         (json!({"row": "Tall"}), "invalid type"),
+        // A row id loads only as a whole number until rows get random ids (#1017).
+        (json!({"row": "00000000000000000000000034"}), "invalid type"),
         (json!("Tall"), "unknown variant"),
         (json!("Active"), "unknown variant"),
         (json!({"row": 3, "view": 4}), ""),

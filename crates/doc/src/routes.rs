@@ -65,8 +65,8 @@ pub struct RouteSource {
     /// The source fingerprint the link last read (`DesignLink::file_sha256`).
     pub fingerprint: Option<String>,
     /// A configured link can change what it reads without changing the source file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub configuration: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::config::read_numbered_row_ref")]
+    pub configuration: Option<crate::ids::ObjectId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configuration_identity: Option<u64>,
     /// A native file saved without its own linked bodies may read a changed dependency even

@@ -172,9 +172,10 @@ fn configuration<'de, D: Deserializer<'de>>(d: D) -> Result<Option<RowRef>, D::E
     match Value::deserialize(d)? {
         Value::Null => Ok(None),
         Value::String(name) => Ok(Some(RowRef::Name(name))),
-        Value::Number(n) => {
-            n.as_u64().map(|id| Some(RowRef::Id(solidcraft_doc::ids::ObjectId::numbered(id)))).ok_or_else(|| D::Error::custom(whole("`configuration` must be a row name, id, or null")))
-        }
+        Value::Number(n) => n
+            .as_u64()
+            .map(|id| Some(RowRef::Id(solidcraft_doc::ids::ObjectId::numbered(id))))
+            .ok_or_else(|| D::Error::custom(whole("`configuration` must be a row name, id, or null"))),
         _ => Err(D::Error::custom(whole("`configuration` must be a row name, id, or null"))),
     }
 }

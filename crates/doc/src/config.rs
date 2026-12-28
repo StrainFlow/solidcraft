@@ -997,7 +997,11 @@ mod tests {
         d.set_param("a", "1 mm", None, None).unwrap();
         d.set_param("b", "a", None, None).unwrap();
         d.configs.columns = vec![Column::Param("a".into()), Column::Param("b".into())];
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(1), name: "Reordered".into(), cells: vec!["b".into(), "2 mm".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow {
+            id: ObjectId::numbered(1),
+            name: "Reordered".into(),
+            cells: vec!["b".into(), "2 mm".into()],
+        }));
         d.apply_configuration("Reordered").unwrap();
         assert!(d.configuration_matches());
         assert_eq!(d.param_values().0["a"].v, 2.0);
@@ -1032,7 +1036,11 @@ mod tests {
         d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(3), name: "Default".into(), cells: vec!["1/".into()] }));
         d.apply_configuration("Default").unwrap();
         assert!(d.configuration_matches());
-        d.configs.rows.push(std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(4), name: "Different error".into(), cells: vec!["missing + 1".into()] }));
+        d.configs.rows.push(std::sync::Arc::new(ConfigRow {
+            id: ObjectId::numbered(4),
+            name: "Different error".into(),
+            cells: vec!["missing + 1".into()],
+        }));
         let before = d.clone();
         assert!(d.apply_configuration("Different error").is_err());
         assert_eq!(d, before);
@@ -1090,9 +1098,10 @@ mod tests {
     fn a_numbered_row_id_seeds_the_identity_it_seeded_as_a_number() {
         // FNV-1a over the number's 8 bytes and the name, as the seed was worked out before.
         let as_number = |id: u64, name: &str| {
-            id.to_le_bytes().into_iter().chain(name.bytes()).fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-            })
+            id.to_le_bytes()
+                .into_iter()
+                .chain(name.bytes())
+                .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3))
         };
         let seed = row_identity_seed(ObjectId::numbered(7), "Long");
         eprintln!("seed of row 7 named Long: {seed:#018x}");
@@ -1256,8 +1265,9 @@ mod tests {
         assert_eq!(d.config_current(&Column::SuppressOccurrence(second + 100)), None);
 
         d.configs.columns = vec![Column::SuppressOccurrence(first), Column::SuppressOccurrence(second)];
-        let row =
-            |id: u64, name: &str, cells: [&str; 2]| std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(id), name: name.into(), cells: cells.map(String::from).to_vec() });
+        let row = |id: u64, name: &str, cells: [&str; 2]| {
+            std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(id), name: name.into(), cells: cells.map(String::from).to_vec() })
+        };
         d.configs.rows = vec![row(1, "Both", ["false", "false"]), row(2, "Second only", ["true", "false"]), row(3, "None", ["true", "true"])];
         d.apply_configuration("Second only").unwrap();
         assert!(d.configuration_matches());
@@ -1398,14 +1408,19 @@ mod tests {
 
         // [Suppress(F), SuppressFolder(G)] with [false, true]: folder wins cleanly and configuration_matches stays true.
         d.configs.columns = vec![Column::Suppress(f_inner), Column::SuppressFolder(g_dup1)];
-        d.configs.rows = vec![std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(1), name: "FolderWins".into(), cells: vec!["false".into(), "true".into()] })];
+        d.configs.rows =
+            vec![std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(1), name: "FolderWins".into(), cells: vec!["false".into(), "true".into()] })];
         d.apply_configuration("FolderWins").unwrap();
         assert!(d.feature(f_inner).unwrap().suppressed);
         assert!(d.configuration_matches());
 
         // [SuppressFolder(G), Suppress(F)] with [true, false]: feature wins cleanly and configuration_matches stays true.
         d.configs.columns = vec![Column::SuppressFolder(g_dup1), Column::Suppress(f_inner)];
-        d.configs.rows = vec![std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(2), name: "FeatureWins".into(), cells: vec!["true".into(), "false".into()] })];
+        d.configs.rows = vec![std::sync::Arc::new(ConfigRow {
+            id: ObjectId::numbered(2),
+            name: "FeatureWins".into(),
+            cells: vec!["true".into(), "false".into()],
+        })];
         d.apply_configuration("FeatureWins").unwrap();
         assert!(!d.feature(f_inner).unwrap().suppressed);
         assert!(d.configuration_matches());

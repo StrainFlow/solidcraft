@@ -409,7 +409,11 @@ mod tests {
                     certificate: None,
                 }),
             ],
-            rows: vec![std::sync::Arc::new(ConfigRow { id: ObjectId::numbered(2), name: "Default".into(), cells: vec!["2 mm".into(), String::new()] })],
+            rows: vec![std::sync::Arc::new(ConfigRow {
+                id: ObjectId::numbered(2),
+                name: "Default".into(),
+                cells: vec!["2 mm".into(), String::new()],
+            })],
             ..Default::default()
         };
         let original = table.clone();

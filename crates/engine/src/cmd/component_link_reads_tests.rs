@@ -436,8 +436,16 @@ fn thinned_cache_final_only_restores_configuration_body_names() {
         }
         doc.configs.columns = vec![Column::Suppress(alt1), Column::Suppress(alt2)];
         doc.configs.rows = vec![
-            std::sync::Arc::new(ConfigRow { id: solidcraft_doc::ids::ObjectId::numbered(9001), name: "Alt1".to_string(), cells: vec!["false".to_string(), "true".to_string()] }),
-            std::sync::Arc::new(ConfigRow { id: solidcraft_doc::ids::ObjectId::numbered(9002), name: "Alt2".to_string(), cells: vec!["true".to_string(), "false".to_string()] }),
+            std::sync::Arc::new(ConfigRow {
+                id: solidcraft_doc::ids::ObjectId::numbered(9001),
+                name: "Alt1".to_string(),
+                cells: vec!["false".to_string(), "true".to_string()],
+            }),
+            std::sync::Arc::new(ConfigRow {
+                id: solidcraft_doc::ids::ObjectId::numbered(9002),
+                name: "Alt2".to_string(),
+                cells: vec!["true".to_string(), "false".to_string()],
+            }),
         ];
     }
     source.refresh();

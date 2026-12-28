@@ -23,7 +23,8 @@ use solidcraft_doc::drawing::view::{Cut, ResolvedView, SetBy, View, ViewKind};
 use solidcraft_doc::drawing::{Drawing, Sheet};
 use solidcraft_doc::drawing_view::{Exploded, HiddenBody, Pose, Shows, StudyStep, ViewConfiguration};
 use solidcraft_doc::sheet::BendWords;
-use solidcraft_doc::{MAX_PLACEMENT_DEPTH, MAX_PLACEMENTS, ModelBody, ModelState, ids};
+use solidcraft_doc::ids::{self, ObjectId};
+use solidcraft_doc::{MAX_PLACEMENT_DEPTH, MAX_PLACEMENTS, ModelBody, ModelState};
 use solidcraft_geom::drawing_detail::{Boundary, Shape};
 use solidcraft_geom::drawing_view::{Scale, ViewFrame};
 use solidcraft_geom::paper::line::LineGroup;
@@ -529,7 +530,7 @@ pub fn left_out(view: &DrawnView, path: &[u64], body: &str) -> Option<LeftOut> {
 /// share one copy. A step and the values it gives, typed as joints, make two copies that draw alike.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Choice {
-    configuration: Option<u64>,
+    configuration: Option<ObjectId>,
     exploded: Exploded,
     pose: Vec<(u64, Vec<u64>)>,
     study: Option<StudyStep>,
@@ -583,7 +584,7 @@ impl Choice {
 
     /// The row of the configuration table its copy is put in, if any; on a key, see
     /// [`Choice::evaluates`].
-    pub fn row(&self) -> Option<u64> {
+    pub fn row(&self) -> Option<ObjectId> {
         self.configuration
     }
 }
@@ -619,7 +620,7 @@ impl<'a> ViewSessions<'a> {
     /// no longer has, never asks. Every map of views by what they draw is keyed by it.
     pub fn choice(&self, view: &ResolvedView) -> Choice {
         let choice = Choice::of(view);
-        let own = |row: &u64| self.placed.doc.configs.active_row().is_some_and(|active| active.id == *row) && self.matches();
+        let own = |row: &ObjectId| self.placed.doc.configs.active_row().is_some_and(|active| active.id == *row) && self.matches();
         let study_evaluates = choice.study.and_then(|at| at.drawn(&self.placed.doc.assembly.studies)).is_some_and(|(m, _)| m.has_model_keys());
         Choice { configuration: choice.configuration.filter(|row| !own(row)), study_evaluates, ..choice }
     }

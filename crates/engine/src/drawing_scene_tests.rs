@@ -207,19 +207,22 @@ pub(crate) fn add_a_pin(s: &mut Session) {
 /// A block 100 x 50 x 20 mm along X, Y and Z from the origin, its length parameter `L`, with
 /// configuration rows Default (as it is, the active row) and Long (`L` = 120 mm): the session and
 /// Long's row id.
-pub(crate) fn configured_block() -> (Session, u64) {
+pub(crate) fn configured_block() -> (Session, solidcraft_doc::ids::ObjectId) {
     let mut s = Session::default();
     run(&mut s, "parameters.add", json!({"name": "L", "expression": "100 mm"}));
     run(&mut s, "solid.box", json!({"length": "L", "width": 50, "height": 20, "body_name": "Block"}));
     run(&mut s, "config.configure", json!({"params": ["L"]}));
     let table = run(&mut s, "config.row", json!({"name": "Long", "values": {"L": "120 mm"}}));
-    let long = table["rows"].as_array().and_then(|rows| rows.iter().find(|row| row["name"] == "Long")).and_then(|row| row["id"].as_u64());
+    let long = table["rows"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["name"] == "Long"))
+        .and_then(|row| solidcraft_doc::ids::ObjectId::from_json(&row["id"]));
     (s, long.unwrap())
 }
 
 /// [`front_and_top`]'s drawing of [`configured_block`], so each view is `L` / 2 wide on paper: the
 /// session, the sheet, the two views and Long's row id.
-pub(crate) fn configured_front_and_top() -> (Session, u64, [u64; 2], u64) {
+pub(crate) fn configured_front_and_top() -> (Session, u64, [u64; 2], solidcraft_doc::ids::ObjectId) {
     let (s, long) = configured_block();
     let (s, sheet, views) = front_and_top_of(s);
     (s, sheet, views, long)

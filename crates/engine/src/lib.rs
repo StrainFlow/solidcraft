@@ -2038,15 +2038,15 @@ pub struct Session {
     /// (`config.activate`): going back to one offers its results to the evaluation
     /// ([`solidcraft_doc::Model::prime`]), which takes each whose feature has the same inputs,
     /// instead of computing what the cache has dropped meanwhile. The session's only, never saved.
-    pub(crate) row_models: Vec<(u64, Model)>,
+    pub(crate) row_models: Vec<(solidcraft_doc::ids::ObjectId, Model)>,
     /// What each configuration row's rebuild left wrong, by row id, from the last time the row
     /// was built (switched to, previewed, or `config.rebuild_all`; the active row's whenever the
     /// design matches it). A row is taken off only by building it without problems (#28994). The
     /// session's only, never saved.
-    pub(crate) row_failures: std::collections::BTreeMap<u64, crate::schema::config::RowProblems>,
+    pub(crate) row_failures: std::collections::BTreeMap<solidcraft_doc::ids::ObjectId, crate::schema::config::RowProblems>,
     /// The designs each configuration row's last build answers for, by row id: a row none of them
     /// matches is `unchecked` ([`Session::unchecked_rows`]). The session's only, never saved.
-    pub(crate) row_checks: std::collections::BTreeMap<u64, cmd::config::RowCheck>,
+    pub(crate) row_checks: std::collections::BTreeMap<solidcraft_doc::ids::ObjectId, cmd::config::RowCheck>,
     /// The sketches the last value edit left in their stored shape instead of refusing it, as
     /// `<name>: <why>`: a configuration switched to anyway (#28994). Empty after any other edit.
     pub(crate) kept_sketches: Vec<String>,

@@ -465,7 +465,7 @@ type LeftOut = (solidcraft_io::StepFeature, Vec<Vec<String>>, bool, Vec<MeshData
 /// shallow read is never reused at a depth where nested links would exceed [`OPENING_DEPTH`],
 /// whether the link keeps the design's components ([`read_once`]'s `structure`), and whether it
 /// carries joints for flexible occurrences (`joints`).
-type ReadKey = (PathBuf, Option<(Option<u64>, Option<u64>, Option<&'static LinkParameters>)>, Option<PathBuf>, usize, bool, bool);
+type ReadKey = (PathBuf, Option<(Option<ObjectId>, Option<u64>, Option<&'static LinkParameters>)>, Option<PathBuf>, usize, bool, bool);
 
 /// Cache key for a linked STEP file read during one open: `(absolute_path, mode, step_names)`,
 /// so a STEP file linked into many components is read, parsed and hashed once per open.
@@ -1934,7 +1934,7 @@ fn clear_failed_design_reads() {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct SelectedConfiguration {
     /// The source's configuration row, when the link selects one.
-    row: Option<u64>,
+    row: Option<ObjectId>,
     identity: Option<u64>,
     /// The values the part is built with on top of the row ([`LinkParameters`]).
     parameters: Option<&'static LinkParameters>,
@@ -1942,7 +1942,7 @@ struct SelectedConfiguration {
 
 /// Why the row a link selected no longer matches its source: the source deleted the row (nothing
 /// has its id), or another row now has that id (a row made again after an undo).
-fn configuration_mismatch(doc: &Document, row: u64) -> &'static str {
+fn configuration_mismatch(doc: &Document, row: ObjectId) -> &'static str {
     if doc.configs.rows.iter().any(|r| r.id == row) { "was replaced" } else { "was deleted from the source design" }
 }
 
@@ -2430,7 +2430,7 @@ fn stale_nested_links(
 }
 
 /// Read a configuration selector before any I/O. An explicit null follows the saved state.
-fn configuration_key<'a>(p: &'a Value, default: Option<u64>, cmd: &str) -> Result<Option<RowKey<'a>>> {
+fn configuration_key<'a>(p: &'a Value, default: Option<ObjectId>, cmd: &str) -> Result<Option<RowKey<'a>>> {
     match p.get("configuration") {
         None => Ok(default.map(RowKey::Id)),
         Some(Value::Null) => Ok(None),
@@ -9320,12 +9320,12 @@ enum ListEntry {
     Empty {
         c: u64,
         name: Option<String>,
-        configuration: Option<u64>,
+        configuration: Option<ObjectId>,
     },
     ImporterNotAllowed {
         c: u64,
         name: Option<String>,
-        configuration: Option<u64>,
+        configuration: Option<ObjectId>,
         importer: Option<LinkSource>,
         path: String,
         shown: String,
@@ -9334,7 +9334,7 @@ enum ListEntry {
     Network {
         c: u64,
         name: Option<String>,
-        configuration: Option<u64>,
+        configuration: Option<ObjectId>,
         importer: Option<LinkSource>,
         path: String,
         shown: String,
@@ -9343,7 +9343,7 @@ enum ListEntry {
     Device {
         c: u64,
         name: Option<String>,
-        configuration: Option<u64>,
+        configuration: Option<ObjectId>,
         importer: Option<LinkSource>,
         path: String,
         shown: String,
@@ -9351,7 +9351,7 @@ enum ListEntry {
     LookUp {
         c: u64,
         name: Option<String>,
-        configuration: Option<u64>,
+        configuration: Option<ObjectId>,
         importer: Option<LinkSource>,
         path: String,
         shown: String,

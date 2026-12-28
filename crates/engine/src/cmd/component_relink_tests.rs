@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use solidcraft_derive::json;
+use solidcraft_doc::ids::ObjectId;
 
 use crate::Session;
 
@@ -2887,14 +2888,14 @@ fn relink_names_when_the_body_count_changes() {
 
 /// A session on `source`'s design with its id counter set back to `next`, as in a file another
 /// program wrote. SolidCraft itself never gives an id twice (#28014), not even after an undo, so
-/// this is how a test makes a row id that names another row.
-fn with_counter_at(source: &Session, next: u64) -> Session {
+/// this is how a test makes a row id that names another row. The counter gives numbered ids only.
+fn with_counter_at(source: &Session, next: ObjectId) -> Session {
     let mut design = (*source.doc).clone();
-    design.next_id = next;
+    design.next_id = next.number().unwrap();
     Session::new(design)
 }
 
-fn configured_part(path: &Path) -> (Session, u64, u64) {
+fn configured_part(path: &Path) -> (Session, ObjectId, ObjectId) {
     let mut s = Session::default();
     run(&mut s, "parameters.add", json!({"name": "L", "expression": "25 mm"}));
     run(&mut s, "solid.box", json!({"length": "L", "width": 10, "height": 10, "corner": [0,0,0], "body_name": "Bolt"}));
@@ -2954,7 +2955,7 @@ fn linked_configurations_keep_distinct_sizes_through_reuse_updates_and_offline_r
         }
     }
     let links = run(&mut s, "component.links", json!({}));
-    assert_eq!(links["links"].as_array().unwrap().iter().find(|l| l["component"] == small_id).unwrap()["configuration"], short);
+    assert_eq!(links["links"].as_array().unwrap().iter().find(|l| l["component"] == small_id).unwrap()["configuration"], json!(short));
     run(&mut s, "file.save", json!({"path": assembly}));
     std::fs::remove_file(&file).unwrap();
     let mut reopened = Session::default();

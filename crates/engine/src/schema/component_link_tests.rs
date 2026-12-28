@@ -215,7 +215,7 @@ fn configuration_selectors_accept_names_ids_and_null() {
     let name: InsertDesignParams = serde_json::from_value(json!({"path": "bolt.sc", "configuration": "17"})).unwrap();
     let id: RelinkParams = serde_json::from_value(json!({"component": 1, "path": "bolt.sc", "configuration": 17})).unwrap();
     assert_eq!(name.configuration, Some(super::RowRef::Name("17".into())));
-    assert_eq!(id.configuration, Some(super::RowRef::Id(17)));
+    assert_eq!(id.configuration, Some(super::RowRef::Id(solidcraft_doc::ids::ObjectId::numbered(17))));
 }
 
 #[test]

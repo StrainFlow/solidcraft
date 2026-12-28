@@ -698,7 +698,7 @@ fn row(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// `config.row`'s reply: the whole table unless the call asks for `reply: short`.
-fn row_reply(s: &mut Session, p: &Value, id: u64, name: String, index: Option<usize>, deleted: bool) -> Result<Value> {
+fn row_reply(s: &mut Session, p: &Value, id: ObjectId, name: String, index: Option<usize>, deleted: bool) -> Result<Value> {
     if p.get("reply").and_then(Value::as_str) != Some("short") {
         return show(s, p);
     }
@@ -725,7 +725,7 @@ thread_local! {
 /// Whether row `id` puts the same design on the table's rules now as on the rules of `before`,
 /// the document before a rule edit: the rule edit changes nothing the row sets, so the row builds
 /// as it did. A row either document refuses is not the same.
-fn row_as_before(now: &solidcraft_doc::Document, before: &solidcraft_doc::Document, id: u64) -> bool {
+fn row_as_before(now: &solidcraft_doc::Document, before: &solidcraft_doc::Document, id: ObjectId) -> bool {
     let (mut now, mut before) = (now.clone(), before.clone());
     if now.apply_configuration(RowKey::Id(id)).is_err() || before.apply_configuration(RowKey::Id(id)).is_err() {
         return false;
@@ -940,7 +940,7 @@ impl Session {
 
     /// The rows not built since the design or their cells last changed. The active row is built
     /// while the design matches it.
-    pub(crate) fn unchecked_rows(&self) -> BTreeSet<u64> {
+    pub(crate) fn unchecked_rows(&self) -> BTreeSet<ObjectId> {
         let table = &self.doc.configs;
         let active = table.active_row().map(|r| r.id).filter(|_| self.doc.configuration_matches());
         // Rows mostly share a design: compare each once.
@@ -964,7 +964,7 @@ impl Session {
     }
 
     /// Row `id`'s build answers for the design as it is now.
-    fn check_row(&mut self, id: u64) {
+    fn check_row(&mut self, id: ObjectId) {
         let Some(row) = self.doc.configs.rows.iter().find(|r| r.id == id) else { return };
         let check = self.row_checks.entry(id).or_insert_with(|| RowCheck { cells: row.cells.clone(), designs: Vec::new() });
         if check.cells != row.cells {
@@ -990,7 +990,7 @@ impl Session {
             return change(self);
         }
         let unchecked = self.unchecked_rows();
-        let mut checked: Vec<u64> = self.doc.configs.rows.iter().map(|r| r.id).filter(|id| !unchecked.contains(id)).collect();
+        let mut checked: Vec<ObjectId> = self.doc.configs.rows.iter().map(|r| r.id).filter(|id| !unchecked.contains(id)).collect();
         let before = self.doc.clone();
         let out = change(self)?;
         if switches {
@@ -1007,7 +1007,7 @@ impl Session {
 
 /// Remember what row `id` had wrong when it was last built; a row that built without problems
 /// is taken off, the only way it is.
-fn remember(s: &mut Session, id: u64, problems: RowProblems) {
+fn remember(s: &mut Session, id: ObjectId, problems: RowProblems) {
     // Designs checked before answer for this build too only where it found the same.
     if s.row_failures.get(&id).cloned().unwrap_or_default() != problems {
         s.row_checks.remove(&id);
@@ -1024,7 +1024,7 @@ fn remember(s: &mut Session, id: u64, problems: RowProblems) {
 /// in it. A row refused outright (it would break assembly joints) is remembered with why.
 fn rebuild_all(s: &mut Session, _p: &Value) -> Result<Value> {
     let cmd = "config.rebuild_all";
-    let ids: Vec<u64> = s.doc.configs.rows.iter().map(|r| r.id).collect();
+    let ids: Vec<ObjectId> = s.doc.configs.rows.iter().map(|r| r.id).collect();
     for id in ids {
         let mut trial = s.scratch();
         let built = match activation(&mut trial, &json!({"row": id}), Failures::Report) {
@@ -2535,9 +2535,9 @@ mod tests {
     fn checks_of_designs_that_are_gone_are_dropped() {
         let mut s = two_boxes();
         let gone = super::RowCheck { cells: Vec::new(), designs: vec![std::sync::Weak::new()] };
-        s.row_checks.insert(u64::MAX, gone);
+        s.row_checks.insert(super::ObjectId::numbered(u64::MAX), gone);
         run(&mut s, "config.preview", json!({"row": "without-tab"}));
-        assert!(!s.row_checks.contains_key(&u64::MAX));
+        assert!(!s.row_checks.contains_key(&super::ObjectId::numbered(u64::MAX)));
         assert_eq!(s.row_checks.len(), 3);
     }
 
@@ -2607,7 +2607,7 @@ mod tests {
         let mut failing = put.scratch();
         assert!(super::put_row(&mut failing, super::RowKey::Name("Inside out"), "test", super::Failures::Report).unwrap().new_errors.is_empty());
         // A row the table hasn't got is refused as the command names it.
-        let e = super::put_row(&mut s.scratch(), super::RowKey::Id(999_999), "config.activate", super::Failures::Report)
+        let e = super::put_row(&mut s.scratch(), super::RowKey::Id(super::ObjectId::numbered(999_999)), "config.activate", super::Failures::Report)
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();

@@ -56,7 +56,7 @@ static TEST_NO_MODEL_CACHE: std::sync::atomic::AtomicBool = std::sync::atomic::A
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct DiskConfiguration {
-    row: Option<u64>,
+    row: Option<solidcraft_doc::ids::ObjectId>,
     identity: Option<u64>,
     parameters: Vec<(String, String)>,
 }

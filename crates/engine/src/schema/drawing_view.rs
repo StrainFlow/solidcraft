@@ -378,7 +378,7 @@ impl JsonSchema for ExplodedParam {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConfigurationParam {
     Active,
-    Id(u64),
+    Id(solidcraft_doc::ids::ObjectId),
     Name(String),
 }
 
@@ -387,7 +387,8 @@ impl<'de> Deserialize<'de> for ConfigurationParam {
         let message = "configuration is \"active\", or a row of the design's configuration table by its name or id";
         Ok(match named(d, "active", message)? {
             Named::Keyword => ConfigurationParam::Active,
-            Named::Id(id) => ConfigurationParam::Id(id),
+            // A row's id is given as a whole number, as before rows held an ObjectId (#1017).
+            Named::Id(id) => ConfigurationParam::Id(solidcraft_doc::ids::ObjectId::numbered(id)),
             Named::Name(name) => ConfigurationParam::Name(name),
         })
     }
@@ -864,7 +865,8 @@ pub struct ConfigurationResult {
 /// A row of the design's configuration table as a view draws it.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct DrawnRowResult {
-    pub id: u64,
+    #[schemars(with = "u64")]
+    pub id: solidcraft_doc::ids::ObjectId,
     pub name: String,
 }
 

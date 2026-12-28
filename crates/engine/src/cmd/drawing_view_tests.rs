@@ -3440,7 +3440,7 @@ fn hostile_exploded_choices_are_refused() {
 /// [`configured_block`], whose length is parameter `L` (100 mm), with configuration rows Default (as
 /// it is) and Long (`L` = 120 mm), drawn as [`three_views`]: the session, the views and Long's row
 /// id. The front view, at 1:2, is `L` / 2 wide on paper.
-fn configured_views() -> (Session, [u64; 3], u64) {
+fn configured_views() -> (Session, [u64; 3], solidcraft_doc::ids::ObjectId) {
     let (s, long) = configured_block();
     let (s, views) = three_views_of(s);
     (s, views, long)
@@ -5415,7 +5415,7 @@ fn a_flat_pattern_view_is_never_exploded_posed_or_configured() {
     let cases: [(fn(&mut solidcraft_doc::drawing_view::ViewOverrides), &str); 4] = [
         (|o| o.exploded = Some(Exploded::View(1)), "a flat pattern view is never exploded: it draws one body's flat"),
         (|o| o.pose = Some(Pose::Study(StudyStep { id: 1, step: 0 })), "a flat pattern view has no position: it draws one body's flat"),
-        (|o| o.configuration = Some(ViewConfiguration::Row(1)), configured),
+        (|o| o.configuration = Some(ViewConfiguration::Row(solidcraft_doc::ids::ObjectId::numbered(1))), configured),
         (
             |o| o.shows = Some(solidcraft_doc::drawing_view::Shows::Design),
             "a flat pattern view draws its body's flat whatever the browser shows: it can't show only what the design shows",

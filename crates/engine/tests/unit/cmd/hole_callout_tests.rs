@@ -436,7 +436,7 @@ fn hostile_callout_input_is_refused_without_a_panic() {
     // Notes, rigid groups and configuration rows take their ids from the design's shared counter too.
     let note = run(&mut s, "note.add", json!({"anchor": [0, 0, 0], "text": "Deburr"}))["note"].as_u64().unwrap_or_default();
     let doc = std::sync::Arc::make_mut(&mut s.doc);
-    let (group, row) = (doc.allocate_id().unwrap_or_default(), doc.allocate_id().unwrap_or_default());
+    let (group, row) = (doc.allocate_id().unwrap_or_default(), doc.new_object_id().unwrap_or_default());
     doc.assembly.rigid_groups.push(solidcraft_doc::joints::RigidGroup { id: group, name: "Kit".into(), component, members: vec![occurrence] });
     doc.configs.rows.push(std::sync::Arc::new(solidcraft_doc::config::ConfigRow { id: row, name: "Short".into(), cells: Vec::new() }));
     // Ids: unknown, malformed, of another kind of feature or of an item that is no feature; each

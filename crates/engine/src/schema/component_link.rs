@@ -173,7 +173,7 @@ fn configuration<'de, D: Deserializer<'de>>(d: D) -> Result<Option<RowRef>, D::E
         Value::Null => Ok(None),
         Value::String(name) => Ok(Some(RowRef::Name(name))),
         Value::Number(n) => {
-            n.as_u64().map(|id| Some(RowRef::Id(id))).ok_or_else(|| D::Error::custom(whole("`configuration` must be a row name, id, or null")))
+            n.as_u64().map(|id| Some(RowRef::Id(solidcraft_doc::ids::ObjectId::numbered(id)))).ok_or_else(|| D::Error::custom(whole("`configuration` must be a row name, id, or null")))
         }
         _ => Err(D::Error::custom(whole("`configuration` must be a row name, id, or null"))),
     }
@@ -877,7 +877,8 @@ pub enum LinkInfo {
         path: String,
         /// Selected source configuration row id; absent when following the saved source state.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        configuration: Option<u64>,
+        #[schemars(with = "Option<u64>")]
+        configuration: Option<solidcraft_doc::ids::ObjectId>,
         /// What read the linked file and would read it again: `step`, or an importer plugin.
         /// Left out for a linked design.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -911,7 +912,8 @@ pub enum LinkInfo {
         path: String,
         /// Selected source configuration row id; absent when following the saved source state.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        configuration: Option<u64>,
+        #[schemars(with = "Option<u64>")]
+        configuration: Option<solidcraft_doc::ids::ObjectId>,
         /// What read the linked file and would read it again: `step`, or an importer plugin.
         /// Left out for a linked design.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -932,7 +934,8 @@ pub enum LinkInfo {
         path: String,
         /// Selected source configuration row id; absent when following the saved source state.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        configuration: Option<u64>,
+        #[schemars(with = "Option<u64>")]
+        configuration: Option<solidcraft_doc::ids::ObjectId>,
         /// What read the linked file and would read it again: `step`, or an importer plugin.
         /// Left out for a linked design.
         #[serde(default, skip_serializing_if = "Option::is_none")]

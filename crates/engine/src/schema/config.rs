@@ -16,6 +16,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use solidcraft_doc::config::{MAX_COLUMNS, MAX_RULES, RowKey};
+use solidcraft_doc::ids::ObjectId;
 
 use super::check::whole;
 use crate::params::{self, MAX_STRING_LIST, json_brief};
@@ -80,7 +81,7 @@ pub struct ConfigUpdateParams {
 #[derive(Clone, Debug, PartialEq)]
 pub enum RowRef {
     Name(String),
-    Id(u64),
+    Id(ObjectId),
 }
 
 impl RowRef {
@@ -858,7 +859,8 @@ pub struct ConfigTarget {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ConfigTableRow {
     /// Its fixed id: a rename keeps it.
-    pub id: u64,
+    #[schemars(with = "u64")]
+    pub id: ObjectId,
     pub name: String,
     /// Its cell for each column, by column key.
     pub values: BTreeMap<String, String>,
@@ -909,7 +911,8 @@ pub enum ConfigRowOutput {
 /// Compact acknowledgment of a configuration row edit (`reply: short`). Use config.table for cells.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ConfigRowReply {
-    pub id: u64,
+    #[schemars(with = "u64")]
+    pub id: ObjectId,
     pub name: String,
     /// Zero-based position after the edit; null for deletion.
     pub index: Option<usize>,
@@ -975,7 +978,8 @@ pub struct ConfigTableSummary {
 /// A row's fixed id and name, in table order.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ConfigRowSummary {
-    pub id: u64,
+    #[schemars(with = "u64")]
+    pub id: ObjectId,
     pub name: String,
 }
 

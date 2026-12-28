@@ -1104,8 +1104,10 @@ mod tests {
                 .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3))
         };
         let seed = row_identity_seed(ObjectId::numbered(7), "Long");
-        eprintln!("seed of row 7 named Long: {seed:#018x}");
         assert_eq!(seed, as_number(7, "Long"));
+        // Pinned, so a change to the bytes hashed shows here: it would give rows made again by a
+        // script other identities, and links to them would refuse to update.
+        assert_eq!(seed, 0xdfcf_7a48_0e67_7a0c);
         assert_eq!(row_identity_seed(ObjectId::numbered(u64::MAX), ""), as_number(u64::MAX, ""));
         let random = ObjectId::from_random_bits(7);
         assert_ne!(row_identity_seed(random, "Long"), seed);
